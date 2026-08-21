@@ -234,6 +234,29 @@ function next() {
   } else if (item.type === "video") {
     var soleItem = (playlist.length === 1) && !(typeof item.duration === "number" && item.duration > 0);
     if (soleItem) {
+      // Samsung signage panels have a single hardware video decoder —
+      // running two <video> elements locks the pipeline. On the TVs,
+      // use one element with native loop (small seam, never freezes).
+      var IS_TIZEN = /Tizen|SMART-TV|SmartTV/i.test(navigator.userAgent);
+      if (IS_TIZEN) {
+        var lv = document.createElement("video");
+        lv.muted = true;
+        lv.autoplay = true;
+        lv.playsInline = true;
+        lv.preload = "auto";
+        lv.loop = true;
+        lv.onerror = skipBroken;
+        lv.oncanplay = function () {
+          lv.oncanplay = null;
+          incoming.appendChild(lv);
+          swap(incoming, outgoing);
+          var p = lv.play();
+          if (p && p.catch) p.catch(function () {});
+        };
+        currentVideos = [lv];
+        lv.src = item.src;
+        return;
+      }
       // Seamless loop, safely: two copies of the video stacked in one
       // layer. Copy B is "primed" (briefly played and paused at frame 0
       // so it's decoded and ready). At the end of A we start B, but A
