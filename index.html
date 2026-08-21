@@ -234,10 +234,13 @@ function next() {
   } else if (item.type === "video") {
     var soleItem = (playlist.length === 1) && !(typeof item.duration === "number" && item.duration > 0);
     if (soleItem) {
-      // Seamless loop: two copies of the same video stacked in one layer.
-      // While copy A plays, copy B sits fully buffered at frame 0; just
-      // before A ends we start B and flip z-order — no decoder restart,
-      // no freeze, no fade.
+      // Seamless loop, safely: two copies of the video stacked in one
+      // layer. Copy B is "primed" (briefly played and paused at frame 0
+      // so it's decoded and ready). At the end of A we start B, but A
+      // keeps playing until B fires its 'playing' event — only then do
+      // we flip z-order and reset A. If B ever fails to start within
+      // 1.5s, A falls back to native loop so the screen can never
+      // freeze on a handoff.
       var vids = [null, null].map(function () {
         var v = document.createElement("video");
         v.muted = true;
@@ -250,28 +253,54 @@ function next() {
       currentVideos = vids;
       var flipping = false;
 
+      function prime(v) {
+        function h() {
+          v.removeEventListener("playing", h);
+          v.pause();
+          try { v.currentTime = 0; } catch (e) {}
+        }
+        v.addEventListener("playing", h);
+        var p = v.play();
+        if (p && p.catch) p.catch(function () {});
+      }
+
       function arm(from, to) {
         flipping = false;
         from.ontimeupdate = function () {
-          if (from.duration && from.duration - from.currentTime < 0.3) flip(from, to);
+          if (from.duration && from.duration - from.currentTime < 0.35) flip(from, to);
         };
         from.onended = function () { flip(from, to); };
       }
+
       function flip(from, to) {
         if (flipping) return;
         flipping = true;
         from.ontimeupdate = null;
         from.onended = null;
-        to.currentTime = 0;
-        var p = to.play();
-        if (p && p.catch) p.catch(function () {});
-        to.style.zIndex = 2;
-        from.style.zIndex = 1;
-        setTimeout(function () {
+        var switched = false;
+        function go() {
+          if (switched) return;
+          switched = true;
+          to.removeEventListener("playing", go);
+          to.style.zIndex = 2;
+          from.style.zIndex = 1;
           from.pause();
           try { from.currentTime = 0; } catch (e) {}
           arm(to, from);
-        }, 250);
+        }
+        to.addEventListener("playing", go);
+        try { to.currentTime = 0; } catch (e) {}
+        var p = to.play();
+        if (p && p.catch) p.catch(function () {});
+        setTimeout(function () {
+          if (switched) return;
+          switched = true;
+          to.removeEventListener("playing", go);
+          from.loop = true; // buffer never came up: native loop, never freeze
+          try { from.currentTime = 0; } catch (e) {}
+          var q = from.play();
+          if (q && q.catch) q.catch(function () {});
+        }, 1500);
       }
 
       vids[0].onerror = skipBroken;
@@ -281,10 +310,10 @@ function next() {
         incoming.appendChild(vids[1]);
         vids[0].style.zIndex = 2;
         vids[1].style.zIndex = 1;
-        vids[1].load();
         swap(incoming, outgoing);
         var p = vids[0].play();
         if (p && p.catch) p.catch(function () {});
+        prime(vids[1]);
         arm(vids[0], vids[1]);
       };
       vids[0].load();
