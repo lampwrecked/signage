@@ -366,12 +366,14 @@ function next() {
   } else { // html
     var frame = document.createElement("iframe");
     var settled = false;
+    // Sole item on this screen: stay up forever — no cycle timer.
+    var holdForever = (playlist.length === 1) && !(typeof item.duration === "number" && item.duration > 0);
     var secs = (typeof item.duration === "number" && item.duration > 0) ? item.duration : HTML_SECONDS;
     function settle() {
       if (settled) return;
       settled = true;
       swap(incoming, outgoing);
-      advanceTimer = setTimeout(next, secs * 1000);
+      if (!holdForever) advanceTimer = setTimeout(next, secs * 1000);
     }
     frame.onload = settle;
     // If the page never fires load (blocked embed, dead URL), fade it in
