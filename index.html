@@ -65,6 +65,7 @@
     object-fit: cover;
   }
   .layer.fit-contain img, .layer.fit-contain video { object-fit: contain; }
+  .layer video.stacked { position: absolute; inset: 0; }
   .layer iframe {
     width: 100%; height: 100%;
     border: 0;
@@ -148,7 +149,7 @@ var playlistKey = "";
 var index = -1;
 var activeLayer = 0;
 var advanceTimer = null;
-var currentVideo = null;
+var currentVideos = [];
 
 function fingerprint(items) {
   return items.map(function (i) {
@@ -197,12 +198,13 @@ function enterStandby() {
 }
 
 function stopVideo() {
-  if (currentVideo) {
-    try { currentVideo.pause(); } catch (e) {}
-    currentVideo.onended = null;
-    currentVideo.onerror = null;
-    currentVideo = null;
-  }
+  currentVideos.forEach(function (v) {
+    try { v.pause(); } catch (e) {}
+    v.onended = null;
+    v.onerror = null;
+    v.ontimeupdate = null;
+  });
+  currentVideos = [];
 }
 
 function next() {
@@ -230,20 +232,71 @@ function next() {
     img.src = item.src;
 
   } else if (item.type === "video") {
+    var soleItem = (playlist.length === 1) && !(typeof item.duration === "number" && item.duration > 0);
+    if (soleItem) {
+      // Seamless loop: two copies of the same video stacked in one layer.
+      // While copy A plays, copy B sits fully buffered at frame 0; just
+      // before A ends we start B and flip z-order — no decoder restart,
+      // no freeze, no fade.
+      var vids = [null, null].map(function () {
+        var v = document.createElement("video");
+        v.muted = true;
+        v.playsInline = true;
+        v.preload = "auto";
+        v.className = "stacked";
+        v.src = item.src;
+        return v;
+      });
+      currentVideos = vids;
+      var flipping = false;
+
+      function arm(from, to) {
+        flipping = false;
+        from.ontimeupdate = function () {
+          if (from.duration && from.duration - from.currentTime < 0.3) flip(from, to);
+        };
+        from.onended = function () { flip(from, to); };
+      }
+      function flip(from, to) {
+        if (flipping) return;
+        flipping = true;
+        from.ontimeupdate = null;
+        from.onended = null;
+        to.currentTime = 0;
+        var p = to.play();
+        if (p && p.catch) p.catch(function () {});
+        to.style.zIndex = 2;
+        from.style.zIndex = 1;
+        setTimeout(function () {
+          from.pause();
+          try { from.currentTime = 0; } catch (e) {}
+          arm(to, from);
+        }, 250);
+      }
+
+      vids[0].onerror = skipBroken;
+      vids[0].oncanplay = function () {
+        vids[0].oncanplay = null;
+        incoming.appendChild(vids[0]);
+        incoming.appendChild(vids[1]);
+        vids[0].style.zIndex = 2;
+        vids[1].style.zIndex = 1;
+        vids[1].load();
+        swap(incoming, outgoing);
+        var p = vids[0].play();
+        if (p && p.catch) p.catch(function () {});
+        arm(vids[0], vids[1]);
+      };
+      vids[0].load();
+      return;
+    }
+
     var vid = document.createElement("video");
     vid.muted = true;
     vid.autoplay = true;
     vid.playsInline = true;
     vid.preload = "auto";
-    // Sole item in the playlist: loop the file natively — seamless,
-    // no teardown, no fade between passes. Otherwise play once through
-    // its full length, then advance to the next item.
-    var soleItem = (playlist.length === 1);
-    if (soleItem && !(typeof item.duration === "number" && item.duration > 0)) {
-      vid.loop = true;
-    } else {
-      vid.onended = next;
-    }
+    vid.onended = next;
     vid.onerror = skipBroken;
     vid.oncanplay = function () {
       vid.oncanplay = null;
@@ -255,7 +308,7 @@ function next() {
         advanceTimer = setTimeout(next, item.duration * 1000);
       }
     };
-    currentVideo = vid;
+    currentVideos = [vid];
     vid.src = item.src;
 
   } else { // html
