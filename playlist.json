@@ -1,5 +1,5 @@
 {
   "items": [
-    { "type": "html", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/signage/DL1/YOURFILE.html", "screens": ["DL1"] }
+    { "type": "html", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/signage/DL1/tornado.html", "screens": ["DL1"] }
   ]
 }
