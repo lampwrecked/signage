@@ -235,7 +235,15 @@ function next() {
     vid.autoplay = true;
     vid.playsInline = true;
     vid.preload = "auto";
-    vid.onended = next;
+    // Sole item in the playlist: loop the file natively — seamless,
+    // no teardown, no fade between passes. Otherwise play once through
+    // its full length, then advance to the next item.
+    var soleItem = (playlist.length === 1);
+    if (soleItem && !(typeof item.duration === "number" && item.duration > 0)) {
+      vid.loop = true;
+    } else {
+      vid.onended = next;
+    }
     vid.onerror = skipBroken;
     vid.oncanplay = function () {
       vid.oncanplay = null;
