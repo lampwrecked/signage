@@ -134,6 +134,15 @@ var RELOAD_HOUR    = 4;               // full page reload daily at this hour (24
 var STANDBY_MARK   = "Cycol Gallery"; // standby card text
 /* ==================================================================== */
 
+/* ---- offline cache: keeps playing through internet interruptions ----
+   Registers sw.js, which caches this page, playlist.json, and every
+   playlist item so an outage (or the 4am reload landing during one)
+   can't blank a screen. Only same-origin content can be cached —
+   route R2 items through the /r2/ rewrite in vercel.json. */
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(function () {});
+}
+
 var SCREEN = (function () {
   var m = /[?&]screen=([^&]+)/.exec(location.search);
   return m ? decodeURIComponent(m[1]) : "default";
@@ -180,6 +189,7 @@ function applyPlaylist(items) {
   if (key === playlistKey) return;
   playlistKey = key;
   playlist = items;
+  precacheItems(items);
   index = -1;
   if (playlist.length === 0) {
     enterStandby();
@@ -187,6 +197,25 @@ function applyPlaylist(items) {
     standby.classList.remove("visible");
     next();
   }
+}
+
+// Hand the service worker every item's URL so it can pull them into
+// local storage in the background. Safe to call repeatedly — the worker
+// skips anything it already holds.
+function precacheItems(items) {
+  if (!navigator.serviceWorker) return;
+  var urls = items.map(function (i) { return i.src; });
+  if (urls.length === 0) return;
+  function send() {
+    if (navigator.serviceWorker.controller) {
+      navigator.serviceWorker.controller.postMessage({
+        type: "PRECACHE",
+        urls: urls
+      });
+    }
+  }
+  if (navigator.serviceWorker.controller) send();
+  else navigator.serviceWorker.ready.then(send);
 }
 
 function enterStandby() {
