@@ -10,7 +10,7 @@
  * the /r2/ rewrite in vercel.json so they land on this origin.
  */
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const SHELL_CACHE = `signal-shell-${VERSION}`;
 const DATA_CACHE = `signal-data-${VERSION}`;
 const MEDIA_CACHE = `signal-media-${VERSION}`;
@@ -120,6 +120,9 @@ async function precache(urls) {
       // No range header — we want the complete file.
       const response = await fetch(url.href, { cache: 'no-store' });
       if (response.ok) await cache.put(url.href, response);
+      // Breathe between files so a large download can't starve
+      // the video that's currently streaming for playback.
+      await new Promise((r) => setTimeout(r, 3000));
     } catch (err) {
       console.warn('[sw] precache failed:', raw, err);
     }
@@ -157,28 +160,13 @@ async function contentResponse(request) {
     }
   }
 
-  const rangeHeader = request.headers.get('range');
-  if (!rangeHeader) return cached;
-
-  // Video elements send Range requests; we hold the whole file,
-  // so slice it and answer with a proper 206.
-  const buffer = await cached.arrayBuffer();
-  const size = buffer.byteLength;
-  const match = /bytes=(\d+)-(\d*)/.exec(rangeHeader);
-  if (!match) return cached;
-
-  const start = Number(match[1]);
-  const end = match[2] ? Number(match[2]) : size - 1;
-  const chunk = buffer.slice(start, end + 1);
-
-  return new Response(chunk, {
-    status: 206,
-    statusText: 'Partial Content',
-    headers: {
-      'Content-Type': cached.headers.get('Content-Type') || 'application/octet-stream',
-      'Content-Range': `bytes ${start}-${end}/${size}`,
-      'Content-Length': String(chunk.byteLength),
-      'Accept-Ranges': 'bytes',
-    },
-  });
+  // Video: return the cached response as-is. Its body streams straight
+  // out of cache storage, so nothing is buffered in RAM. Ignoring the
+  // Range header and answering 200 is fine here — the player uses a
+  // single element with native loop and never seeks.
+  //
+  // (The previous version sliced a 206 out of cached.arrayBuffer(),
+  // which pulls the ENTIRE file into memory on every range request.
+  // On a 275MB file that freezes the panel.)
+  return cached;
 }

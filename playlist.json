@@ -7,6 +7,9 @@
     { "type": "video", "src": "/r2/UP3/biscolevels.mp4",  "screens": ["UP3"] },
 
     { "type": "video", "src": "/r2/DP1/bizdown.mp4",      "screens": ["DP1"] },
-    { "type": "video", "src": "/r2/DP2/bizdown.mp4",      "screens": ["DP2"] }
+    { "type": "image", "src": "/r2/DP1/BiscoSmiith_Basement_BW_inks_LG_02_1.jpg", "screens": ["DP1"] },
+
+    { "type": "video", "src": "/r2/DP2/bizdown.mp4",      "screens": ["DP2"] },
+    { "type": "image", "src": "/r2/DP2/BiscoSmiith_Basement_BW_inks_LG_01_1.jpg", "screens": ["DP2"] }
   ]
 }

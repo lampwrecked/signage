@@ -1,80 +1,78 @@
-# SIGNAL — Offline Playback Package
+# SIGNAL — Cycol Gallery Signage
 
-Keeps the Cycol signage screens playing through internet interruptions.
-
-## Why the R2 proxy is required
-
-A service worker can only cache content on **its own origin**. Your playlist
-currently points at `pub-48fbe1...r2.dev`, a different origin — so the tornado
-iframe could never be cached, and would go black on an outage even with the
-worker installed.
-
-`vercel.json` fixes this with a rewrite: `/r2/*` on your Vercel domain proxies
-straight to the R2 bucket. Same URL content, now on your origin, so the worker
-can cache it. This also means you no longer need CORS headers on the bucket.
+Offline-resilient signage player. Drop all files into the repo root.
 
 ## Files
 
-All four files are drop-in replacements. Everything goes at the repo root.
-
-| File | What changed |
+| File | Notes |
 |---|---|
-| `index.html` | patched — registers the worker, triggers pre-caching |
-| `sw.js` | new — the service worker |
-| `vercel.json` | new — the `/r2/` proxy rewrite |
-| `playlist.json` | src rewritten from the R2 URL to `/r2/DL1/tornado.html` |
+| `index.html` | patched — registers the service worker, triggers pre-caching |
+| `sw.js` | the service worker — **v2** |
+| `vercel.json` | `/r2/` proxy rewrite (merge `rewrites` if you already have one) |
+| `playlist.json` | 6 screens: DL1, UP1, UP2, UP3, DP1, DP2 |
 
-If you already have a `vercel.json`, merge the `rewrites` array into it
-rather than overwriting.
+## Why the /r2/ proxy
 
-### What was changed in index.html
+A service worker can only cache content on its own origin. Pointing the
+playlist straight at `pub-...r2.dev` means the worker can't touch it, so
+nothing would survive an outage. The rewrite proxies R2 through the Vercel
+domain so it's same-origin and cacheable. Also removes any CORS need.
 
-Player logic is untouched. Three additions only:
-
-1. Service worker registration, just after the CONFIG block (~line 138)
-2. A `precacheItems(items)` call inside `applyPlaylist()` (~line 192)
-3. The `precacheItems()` helper itself, above `enterStandby()` (~line 205)
+Any new item should use a `/r2/...` path, not the full R2 URL.
 
 ## Install
 
-1. Drop all four files into the repo root, replacing the existing
+1. Copy all four files to the repo root, replacing the existing
    index.html and playlist.json.
 2. Push. Vercel redeploys.
-3. **Load each screen's URL once while online.** This is the step that fills
-   that screen's local cache. A screen that has never loaded online has
-   nothing to fall back to.
+3. Load each screen's URL once **while online** — this fills that screen's
+   cache. A screen that never loaded online has nothing to fall back to.
 
-## Going forward
+Screen URLs are `?screen=XXX` and are case-sensitive:
+DL1, UP1, UP2, UP3, DP1, DP2.
 
-Any new piece you add to the playlist should use a `/r2/...` path instead of
-the full `pub-...r2.dev` URL. Anything left on the raw R2 domain still plays
-fine online, it just won't be cached — the worker logs a warning and skips it.
+## Updating content
 
-## How it behaves
+**Playlist changes** propagate on their own within POLL_MINUTES (currently 5,
+line 130 of index.html).
 
-- **Internet drops mid-loop:** playback continues from cache, uninterrupted.
-- **4am RELOAD_HOUR reload during an outage:** page reloads from cache and
-  resumes instead of dying. This was the real failure case before.
-- **Screen reboots during an outage:** comes back up and plays, as long as it
-  had one online load previously.
-- **Connection returns:** next poll picks up playlist changes, new items get
-  pre-cached automatically.
+**Replacing a file with the same name will NOT update** — video and images are
+cache-first, so the old copy keeps playing. Bump a query param instead:
 
-## Caveat on tornado.html
+    "src": "/r2/UP1/biscolevels.mp4?v=2"
 
-If that page pulls its own assets (JS, textures, audio), those need **relative**
-paths so they resolve through `/r2/` too. If it hardcodes full
-`https://pub-...r2.dev/...` URLs internally, those subresources stay
-cross-origin and won't cache. Single-file pages have no issue.
+**index.html changes** take two reloads to appear (cached shell serves first,
+updates in background). While actively iterating, bump `VERSION` in sw.js on
+each push to force fresh.
 
-## Testing
+## Known issues / next steps
 
-Load a screen, let it settle, then pull the ethernet and let it run a full
-loop. Then reboot it, still unplugged — it should come back up playing.
+- **Bitrate.** bizdown/biscolevels are ~275MB for 90s ≈ 24 Mbps. That's at or
+  past what the panels sustain and is the leading suspect for frame-stepping
+  and first-frame stalls. Re-encode:
 
-If the tornado stutters or fails offline, it's the subresource-path issue
-above, not the worker.
+      ffmpeg -i in.mp4 -c:v libx264 -b:v 10M -maxrate 12M -bufsize 20M \
+        -pix_fmt yuv420p -profile:v high -level 4.2 -movflags +faststart \
+        -c:a aac -b:a 128k out.mp4
 
-## Updating the worker
+  `+faststart` specifically targets the first-frame stall.
 
-Bump `VERSION` at the top of sw.js. Old caches clear automatically on activate.
+- **Storage quota.** Large files may exceed what Tizen grants the origin.
+  If `cache.put` throws, the worker logs and skips — plays fine online, just
+  isn't offline-protected.
+
+- **Audio is muted** by design (every video path sets `muted = true`);
+  browsers block autoplay of unmuted video.
+
+- **DP1/DP2 have two items each** (video + image), so they alternate and
+  lose the single-item seamless loop path. Expect a small hitch at the
+  transition. Image default hold is 10s — add `"duration": 20` to change.
+
+- **UP3** was reported not loading. Its entry expects a second copy of
+  biscolevels.mp4 in the UP3 folder. If you only uploaded one, point UP3 at
+  the UP1 path and combine the screens array.
+
+## Testing offline
+
+Load a screen, let it settle, pull the ethernet, let it run a full loop.
+Then reboot it still unplugged — it should come back playing.
