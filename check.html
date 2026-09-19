@@ -1,0 +1,146 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SIGNAL — screen check</title>
+<style>
+  html,body{margin:0;padding:0;background:#111;color:#eee;
+    font:16px/1.5 -apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;}
+  .wrap{padding:24px;}
+  h1{font-size:22px;margin:0 0 4px;font-weight:600;letter-spacing:.02em;}
+  .sub{color:#888;font-size:13px;margin-bottom:20px;}
+  .row{display:flex;justify-content:space-between;gap:16px;
+    padding:10px 0;border-bottom:1px solid #262626;}
+  .k{color:#999;font-size:14px;flex:0 0 auto;}
+  .v{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:15px;
+    text-align:right;word-break:break-all;}
+  .ok{color:#5ec269;}
+  .bad{color:#e0574a;}
+  .warn{color:#e0b44a;}
+  h2{font-size:13px;color:#777;text-transform:uppercase;letter-spacing:.08em;
+    margin:26px 0 2px;font-weight:600;}
+  .note{margin-top:24px;padding:12px;background:#1a1a1a;border-radius:4px;
+    color:#999;font-size:13px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Screen check</h1>
+  <div class="sub" id="stamp"></div>
+  <div id="out"></div>
+  <div class="note">
+    Screenshot this and send it over. The CSS pixels line is what the player
+    actually renders into &mdash; that's the resolution that matters, not the
+    panel's spec sheet.
+  </div>
+</div>
+
+<script>
+/* Deliberately ES5 only — no const/let, arrow functions, or template
+   literals — so this still runs on an old WebView that can't parse sw.js. */
+(function () {
+  var out = document.getElementById('out');
+
+  function row(k, v, cls) {
+    var d = document.createElement('div');
+    d.className = 'row';
+    var a = document.createElement('div');
+    a.className = 'k';
+    a.appendChild(document.createTextNode(k));
+    var b = document.createElement('div');
+    b.className = 'v' + (cls ? ' ' + cls : '');
+    b.appendChild(document.createTextNode(v));
+    d.appendChild(a);
+    d.appendChild(b);
+    out.appendChild(d);
+  }
+
+  function head(t) {
+    var h = document.createElement('h2');
+    h.appendChild(document.createTextNode(t));
+    out.appendChild(h);
+  }
+
+  document.getElementById('stamp').appendChild(
+    document.createTextNode(new Date().toString())
+  );
+
+  /* ---- display ---- */
+  head('Display');
+  var dpr = window.devicePixelRatio || 1;
+  row('CSS pixels', window.innerWidth + ' \u00d7 ' + window.innerHeight);
+  row('Screen', screen.width + ' \u00d7 ' + screen.height);
+  row('Device pixel ratio', String(dpr));
+  row('Actual pixels',
+      Math.round(screen.width * dpr) + ' \u00d7 ' + Math.round(screen.height * dpr));
+  row('Orientation', window.innerHeight > window.innerWidth ? 'portrait' : 'landscape');
+  row('Color depth', screen.colorDepth + '-bit');
+
+  /* ---- browser ---- */
+  head('Browser');
+  var ua = navigator.userAgent;
+  var m = ua.match(/Chrome\/(\d+)/);
+  var chromeVer = m ? parseInt(m[1], 10) : 0;
+  row('Chrome / WebView', chromeVer ? String(chromeVer) : 'not detected',
+      chromeVer === 0 ? 'warn' : (chromeVer >= 55 ? 'ok' : 'bad'));
+  row('User agent', ua);
+
+  /* ---- offline support ---- */
+  head('Offline caching');
+  var hasSW = 'serviceWorker' in navigator;
+  row('Service worker', hasSW ? 'supported' : 'NOT supported',
+      hasSW ? 'ok' : 'bad');
+  row('Cache API', ('caches' in window) ? 'supported' : 'NOT supported',
+      ('caches' in window) ? 'ok' : 'bad');
+
+  // Can this WebView even parse the async/await syntax sw.js uses?
+  var asyncOk = false;
+  try { new Function('return (async function(){})'); asyncOk = true; }
+  catch (e) { asyncOk = false; }
+  row('async/await syntax', asyncOk ? 'OK' : 'CANNOT PARSE',
+      asyncOk ? 'ok' : 'bad');
+
+  if (hasSW && navigator.serviceWorker.controller) {
+    row('Worker active', 'yes', 'ok');
+  } else if (hasSW) {
+    row('Worker active', 'no (not registered here)', 'warn');
+  }
+
+  /* ---- storage ---- */
+  head('Storage');
+  if (navigator.storage && navigator.storage.estimate) {
+    navigator.storage.estimate().then(function (est) {
+      var q = est.quota ? (est.quota / 1048576).toFixed(0) + ' MB' : 'unknown';
+      var u = est.usage ? (est.usage / 1048576).toFixed(1) + ' MB' : '0 MB';
+      row('Quota', q);
+      row('Used', u);
+    })['catch'](function () {
+      row('Quota', 'query failed', 'warn');
+    });
+  } else {
+    row('Quota', 'not reportable', 'warn');
+  }
+
+  /* ---- codecs ---- */
+  head('Video codecs');
+  var v = document.createElement('video');
+  function codec(label, type) {
+    var r = v.canPlayType(type);
+    row(label, r === '' ? 'no' : r, r === 'probably' ? 'ok' : (r === '' ? 'bad' : 'warn'));
+  }
+  codec('H.264 baseline', 'video/mp4; codecs="avc1.42E01E"');
+  codec('H.264 high',     'video/mp4; codecs="avc1.64001E"');
+  codec('H.265 / HEVC',   'video/mp4; codecs="hvc1.1.6.L93.B0"');
+  codec('VP9',            'video/webm; codecs="vp9"');
+
+  /* ---- network ---- */
+  head('Network');
+  row('Online', navigator.onLine ? 'yes' : 'no', navigator.onLine ? 'ok' : 'bad');
+  if (navigator.connection && navigator.connection.effectiveType) {
+    row('Connection', navigator.connection.effectiveType);
+  }
+})();
+</script>
+</body>
+</html>
