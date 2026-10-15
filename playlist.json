@@ -2,7 +2,10 @@
   "items": [
     { "type": "html",  "src": "/r2/DL1/tornado.html",     "screens": ["DL1"] },
 
-    { "type": "video", "src": "/r2/UP1/biscolevels.mp4",  "screens": ["UP1"] },
+    { "type": "image", "src": "/r2/UP1/Faces.jpg",        "screens": ["UP1"], "duration": 30 },
+    { "type": "image", "src": "/r2/UP1/Nuclear.jpg",      "screens": ["UP1"], "duration": 30 },
+    { "type": "image", "src": "/r2/UP1/lovers.jpg",       "screens": ["UP1"], "duration": 30 },
+    { "type": "image", "src": "/r2/UP1/still.jpg",        "screens": ["UP1"], "duration": 30 },
     { "type": "video", "src": "/r2/UP2/Nyctophobia.mp4",  "screens": ["UP2"] },
     { "type": "image", "src": "/r2/UP2/Sketchlight.jpg",  "screens": ["UP2"], "duration": 30 },
     { "type": "video", "src": "/r2/UP2/Totem.mp4",        "screens": ["UP2"] },
