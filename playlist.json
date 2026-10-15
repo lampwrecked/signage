@@ -3,7 +3,10 @@
     { "type": "html",  "src": "/r2/DL1/tornado.html",     "screens": ["DL1"] },
 
     { "type": "video", "src": "/r2/UP1/biscolevels.mp4",  "screens": ["UP1"] },
-    { "type": "video", "src": "/r2/UP2/biscobio.mp4",     "screens": ["UP2"] },
+    { "type": "video", "src": "/r2/UP2/Nyctophobia.mp4",  "screens": ["UP2"] },
+    { "type": "image", "src": "/r2/UP2/Sketchlight.jpg",  "screens": ["UP2"], "duration": 30 },
+    { "type": "video", "src": "/r2/UP2/Totem.mp4",        "screens": ["UP2"] },
+
     { "type": "video", "src": "/r2/UP3/biscolevels.mp4",  "screens": ["UP3"] },
 
     { "type": "video", "src": "/r2/DP1/bizdown.mp4",      "screens": ["DP1"] },
