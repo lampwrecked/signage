@@ -10,7 +10,7 @@
  * the /r2/ rewrite in vercel.json so they land on this origin.
  */
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 const SHELL_CACHE = `signal-shell-${VERSION}`;
 const DATA_CACHE = `signal-data-${VERSION}`;
 const MEDIA_CACHE = `signal-media-${VERSION}`;
