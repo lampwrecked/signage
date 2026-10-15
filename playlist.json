@@ -7,7 +7,10 @@
     { "type": "image", "src": "/r2/UP2/Sketchlight.jpg",  "screens": ["UP2"], "duration": 30 },
     { "type": "video", "src": "/r2/UP2/Totem.mp4",        "screens": ["UP2"] },
 
-    { "type": "video", "src": "/r2/UP3/biscolevels.mp4",  "screens": ["UP3"] },
+    { "type": "image", "src": "/r2/UP3/Human.JPG",        "screens": ["UP3"], "duration": 30 },
+    { "type": "image", "src": "/r2/UP3/Pilgrim.jpg",      "screens": ["UP3"], "duration": 30 },
+    { "type": "image", "src": "/r2/UP3/UPSIDE.jpeg",      "screens": ["UP3"], "duration": 30 },
+    { "type": "image", "src": "/r2/UP3/night.jpg",        "screens": ["UP3"], "duration": 30 },
 
     { "type": "video", "src": "/r2/DP1/bizdown.mp4",      "screens": ["DP1"] },
     { "type": "image", "src": "/r2/DP1/BiscoSmiith_Basement_BW_inks_LG_02_1.jpg", "screens": ["DP1"] },
