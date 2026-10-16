@@ -1,24 +1,24 @@
 {
   "items": [
-    { "type": "html",  "src": "/r2/DL1/tornado.html",     "screens": ["DL1"] },
+    { "type": "html",  "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/DL1/tornado.html",     "screens": ["DL1"] },
 
-    { "type": "image", "src": "/r2/UP1/Faces.jpg",        "screens": ["UP1"], "duration": 30 },
-    { "type": "image", "src": "/r2/UP1/Nuclear.jpg",      "screens": ["UP1"], "duration": 30 },
-    { "type": "image", "src": "/r2/UP1/lovers.jpg",       "screens": ["UP1"], "duration": 30 },
-    { "type": "image", "src": "/r2/UP1/still.jpg",        "screens": ["UP1"], "duration": 30 },
-    { "type": "video", "src": "/r2/UP2/Nyctophobia.mp4",  "screens": ["UP2"] },
-    { "type": "image", "src": "/r2/UP2/Sketchlight.jpg",  "screens": ["UP2"], "duration": 30 },
-    { "type": "video", "src": "/r2/UP2/Totem.mp4",        "screens": ["UP2"] },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP1/Faces.jpg",        "screens": ["UP1"], "duration": 30 },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP1/Nuclear.jpg",      "screens": ["UP1"], "duration": 30 },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP1/lovers.jpg",       "screens": ["UP1"], "duration": 30 },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP1/still.jpg",        "screens": ["UP1"], "duration": 30 },
+    { "type": "video", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP2/Nyctophobia.mp4",  "screens": ["UP2"] },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP2/Sketchlight.jpg",  "screens": ["UP2"], "duration": 30 },
+    { "type": "video", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP2/Totem.mp4",        "screens": ["UP2"] },
 
-    { "type": "image", "src": "/r2/UP3/Human.JPG",        "screens": ["UP3"], "duration": 30 },
-    { "type": "image", "src": "/r2/UP3/Pilgrim.jpg",      "screens": ["UP3"], "duration": 30 },
-    { "type": "image", "src": "/r2/UP3/UPSIDE.jpeg",      "screens": ["UP3"], "duration": 30 },
-    { "type": "image", "src": "/r2/UP3/night.jpg",        "screens": ["UP3"], "duration": 30 },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP3/Human.JPG",        "screens": ["UP3"], "duration": 30 },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP3/Pilgrim.jpg",      "screens": ["UP3"], "duration": 30 },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP3/UPSIDE.jpeg",      "screens": ["UP3"], "duration": 30 },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP3/night.jpg",        "screens": ["UP3"], "duration": 30 },
 
-    { "type": "video", "src": "/r2/DP1/bizdown.mp4",      "screens": ["DP1"] },
-    { "type": "image", "src": "/r2/DP1/BiscoSmiith_Basement_BW_inks_LG_02_1.jpg", "screens": ["DP1"] },
+    { "type": "video", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/DP1/bizdown.mp4",      "screens": ["DP1"] },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/DP1/BiscoSmiith_Basement_BW_inks_LG_02_1.jpg", "screens": ["DP1"] },
 
-    { "type": "video", "src": "/r2/DP2/bizdown.mp4",      "screens": ["DP2"] },
-    { "type": "image", "src": "/r2/DP2/BiscoSmiith_Basement_BW_inks_LG_01_1.jpg", "screens": ["DP2"] }
+    { "type": "video", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/DP2/bizdown.mp4",      "screens": ["DP2"] },
+    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/DP2/BiscoSmiith_Basement_BW_inks_LG_01_1.jpg", "screens": ["DP2"] }
   ]
 }

@@ -1,21 +1,32 @@
 /* SIGNAL — Cycol Gallery Signage Service Worker
- * Offline-resilient playback for Samsung QM50C (Tizen)
+ * Offline-resilient playback for Samsung signage panels
  *
  *  - App shell:     cache-first  (survives reboot with no network)
  *  - playlist.json: network-first, normalized cache key (ignores ?t=)
- *  - Media + HTML:  cache-first, pre-fetched when the playlist loads
- *  - Video ranges:  sliced from the full cached response as 206s
+ *  - Media:         served DIRECT from R2, cached here when CORS allows
  *
- * NOTE: only same-origin content can be cached. Route R2 assets through
- * the /r2/ rewrite in vercel.json so they land on this origin.
+ * BANDWIDTH NOTE
+ * --------------
+ * Media is deliberately NOT proxied through Vercel. R2 egress is free;
+ * Vercel bills every byte it serves. The old /r2/ rewrite put all video
+ * and image traffic on the metered path — that was the expensive bit.
+ *
+ * Media now loads straight from the R2 public URL. If the bucket sends
+ * CORS headers, this worker also keeps a local copy so playback survives
+ * an outage. If it doesn't, the precache fetch fails harmlessly, playback
+ * still works online, and nothing is cached. Either way Vercel serves
+ * only the shell and playlist.json — a few KB per screen.
  */
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const SHELL_CACHE = `signal-shell-${VERSION}`;
 const DATA_CACHE = `signal-data-${VERSION}`;
 const MEDIA_CACHE = `signal-media-${VERSION}`;
 
 const SHELL_ASSETS = ['/', '/index.html'];
+
+// The R2 public bucket. Media on this origin may be cached locally.
+const R2_ORIGIN = 'https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev';
 
 // Stable key for the playlist, stripped of the player's ?t= cache-buster
 const PLAYLIST_KEY = new URL('/playlist.json', self.location.origin).href;
@@ -45,23 +56,25 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // Only same-origin traffic is ours to handle.
+  // --- R2 media: serve from cache if we have it, otherwise stay out of
+  //     the way and let the browser fetch it straight from R2. Never
+  //     intercept a miss — an uncached file must reach R2 directly, and
+  //     cross-origin HTML (iframe pieces) is always left alone.
+  if (url.origin === R2_ORIGIN) {
+    if (isMedia(url.pathname)) event.respondWith(mediaResponse(event.request));
+    return;
+  }
+
   if (url.origin !== self.location.origin) return;
 
-  // 1. Playlist — network-first, but always cached under ONE stable key
-  //    so the ?t= cache-buster can't fragment the cache.
+  // 1. Playlist — network-first, cached under ONE stable key so the
+  //    ?t= cache-buster can't fragment the cache.
   if (url.pathname === '/playlist.json' || url.pathname.endsWith('/playlist.json')) {
     event.respondWith(playlistHandler(event.request));
     return;
   }
 
-  // 2. Playable content (media + proxied HTML pieces)
-  if (isPlayable(url.pathname)) {
-    event.respondWith(contentResponse(event.request));
-    return;
-  }
-
-  // 3. App shell
+  // 2. App shell
   event.respondWith(staleWhileRevalidate(event.request, SHELL_CACHE));
 });
 
@@ -99,11 +112,10 @@ async function staleWhileRevalidate(request, cacheName) {
   return cached || (await refresh) || fetch(request);
 }
 
-/* ================= content handling ================= */
+/* ================= media handling ================= */
 
-function isPlayable(pathname) {
-  return /\.(mp4|webm|mov|m4v|jpg|jpeg|png|gif|webp|avif|svg|html)$/i.test(pathname)
-    || pathname.startsWith('/r2/');
+function isMedia(pathname) {
+  return /\.(mp4|webm|mov|m4v|jpg|jpeg|png|gif|webp|avif|svg)$/i.test(pathname);
 }
 
 async function precache(urls) {
@@ -111,62 +123,39 @@ async function precache(urls) {
   for (const raw of urls) {
     try {
       const url = new URL(raw, self.location.origin);
-      if (url.origin !== self.location.origin) {
-        // Cross-origin: can't be cached usefully. Route it through /r2/.
-        console.warn('[sw] skipping cross-origin item:', url.href);
-        continue;
-      }
+      if (!isMedia(url.pathname)) continue;          // skip html pieces
       if (await cache.match(url.href)) continue;
-      // No range header — we want the complete file.
-      const response = await fetch(url.href, { cache: 'no-store' });
+
+      // Cross-origin needs a real CORS response — an opaque one can't be
+      // stored. If the bucket sends no CORS headers this throws, we log,
+      // and playback simply stays network-only (still free from R2).
+      const crossOrigin = url.origin !== self.location.origin;
+      const response = await fetch(url.href, {
+        cache: 'no-store',
+        mode: crossOrigin ? 'cors' : 'same-origin',
+      });
       if (response.ok) await cache.put(url.href, response);
-      // Breathe between files so a large download can't starve
-      // the video that's currently streaming for playback.
+
+      // Breathe between files so a large download can't starve the
+      // video that's currently streaming for playback.
       await new Promise((r) => setTimeout(r, 3000));
     } catch (err) {
-      console.warn('[sw] precache failed:', raw, err);
+      console.warn('[sw] precache skipped:', raw, err && err.message);
     }
   }
 }
 
-async function contentResponse(request) {
+async function mediaResponse(request) {
   const cache = await caches.open(MEDIA_CACHE);
-  const key = new URL(request.url).href;
-  const cached = await cache.match(key);
+  const cached = await cache.match(new URL(request.url).href);
 
-  // Try network first for HTML so edits to a piece show up,
-  // but fall straight back to cache when offline.
-  const isHtml = /\.html$/i.test(new URL(request.url).pathname)
-    || request.mode === 'navigate';
+  // Miss: go to the network as normal. R2 egress is free, so an uncached
+  // file costs nothing — far better than failing.
+  if (!cached) return fetch(request);
 
-  if (isHtml) {
-    try {
-      const fresh = await fetch(request);
-      if (fresh.ok && fresh.status === 200) cache.put(key, fresh.clone());
-      return fresh;
-    } catch (err) {
-      if (cached) return cached;
-      return new Response('', { status: 504 });
-    }
-  }
-
-  if (!cached) {
-    try {
-      const fresh = await fetch(request);
-      if (fresh.ok && fresh.status === 200) cache.put(key, fresh.clone());
-      return fresh;
-    } catch (err) {
-      return new Response('', { status: 504 });
-    }
-  }
-
-  // Video: return the cached response as-is. Its body streams straight
-  // out of cache storage, so nothing is buffered in RAM. Ignoring the
-  // Range header and answering 200 is fine here — the player uses a
-  // single element with native loop and never seeks.
-  //
-  // (The previous version sliced a 206 out of cached.arrayBuffer(),
-  // which pulls the ENTIRE file into memory on every range request.
-  // On a 275MB file that freezes the panel.)
+  // Hit: return the cached response as-is. Its body streams straight out
+  // of cache storage, so nothing is buffered in RAM. Answering 200 to a
+  // Range request is fine here — the player uses a single element with
+  // native loop and never seeks.
   return cached;
 }
