@@ -6,7 +6,7 @@
     { "type": "video", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP2/R2.mp4",           "screens": ["UP2"] },
     { "type": "video", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/UP3/R3A.mp4",           "screens": ["UP3"] },
 
-    { "type": "image", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/DP1/RF2.jpg",          "screens": ["DP1"] },
+    { "type": "video", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/DP1/RF2.mp4",          "screens": ["DP1"] },
     { "type": "video", "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/DP2/BP.mp4",           "screens": ["DP2"] }
   ]
 }
