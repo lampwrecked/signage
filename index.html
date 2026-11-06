@@ -254,8 +254,14 @@ function next() {
     img.onload = function () {
       incoming.appendChild(img);
       swap(incoming, outgoing);
+      // Sole item on this screen: stay up forever — no cycle timer.
+      // Re-running next() would crossfade the image with a second copy
+      // of itself, and two half-opacity layers over black dip to ~75%
+      // brightness at the midpoint: a visible pulse every IMAGE_SECONDS.
+      // (Matches the holdForever behaviour the html branch already has.)
+      var holdForever = (playlist.length === 1) && !(typeof item.duration === "number" && item.duration > 0);
       var secs = (typeof item.duration === "number" && item.duration > 0) ? item.duration : IMAGE_SECONDS;
-      advanceTimer = setTimeout(next, secs * 1000);
+      if (!holdForever) advanceTimer = setTimeout(next, secs * 1000);
     };
     img.onerror = skipBroken;
     img.src = item.src;
