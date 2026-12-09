@@ -1,4 +1,7 @@
 {
+  "backup": "https://qbafdc9ujltcbxal.public.blob.vercel-storage.com",
+  "useBackup": false,
+
   "items": [
     { "type": "html",  "src": "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev/DL1/tornado.html",     "screens": ["DL1"] },
 
