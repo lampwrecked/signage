@@ -1,0 +1,8 @@
+{
+  "functions": {
+    "api/mirror.js": { "maxDuration": 300 }
+  },
+  "crons": [
+    { "path": "/api/mirror", "schedule": "17 9 * * *" }
+  ]
+}

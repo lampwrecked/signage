@@ -38,6 +38,19 @@
   - screens: array of screen names this item targets; omit = all screens
 
   Edit + push playlist.json and every screen updates within POLL_MINUTES.
+
+  BACKUP HOST (if Cloudflare R2 fails)
+  ------------------------------------
+  Every R2 file in the playlist is copied daily to a Vercel Blob store
+  under the same path (api/mirror.js). playlist.json carries:
+      "backup":    "https://<store>.public.blob.vercel-storage.com",
+      "useBackup": false
+  - Automatic: if an R2 image/video fails to load, that screen switches
+    to the backup copy for FAILOVER_MINUTES and retries the same item.
+    html pieces switch automatically if R2 can't be reached at all.
+  - Manual: set "useBackup": true and push — every screen moves to the
+    backup within POLL_MINUTES. Set it back to false when R2 recovers.
+    (Backup traffic is billed by Vercel; R2 traffic is free.)
 -->
 <style>
   :root {
@@ -132,6 +145,8 @@ var IMAGE_SECONDS  = 10;              // default image duration
 var HTML_SECONDS   = 60;              // default html-page duration
 var RELOAD_HOUR    = 4;               // full page reload daily at this hour (24h)
 var STANDBY_MARK   = "Cycol Gallery"; // standby card text
+var R2_ORIGIN      = "https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev";
+var FAILOVER_MINUTES = 15;            // stay on backup this long after an R2 failure
 /* ==================================================================== */
 
 /* ---- offline cache: keeps playing through internet interruptions ----
@@ -159,6 +174,33 @@ var index = -1;
 var activeLayer = 0;
 var advanceTimer = null;
 var currentVideos = [];
+var backupBase = null;   // from playlist.json "backup"
+var forceBackup = false; // from playlist.json "useBackup"
+var r2DownUntil = 0;     // set when an R2 load fails
+
+/* ---- backup host ---- */
+function backupFor(src) {
+  if (!backupBase || typeof src !== "string") return null;
+  if (src.indexOf(R2_ORIGIN + "/") !== 0) return null;
+  return backupBase.replace(/\/+$/, "") + src.slice(R2_ORIGIN.length);
+}
+function onBackup() { return forceBackup || Date.now() < r2DownUntil; }
+function srcFor(item) {
+  var b = backupFor(item.src);
+  return (b && onBackup()) ? b : item.src;
+}
+// An image/video failed. If it came from R2 and a backup exists, switch
+// this screen to the backup and replay the same item; otherwise skip it.
+function mediaFailed(item) {
+  if (backupFor(item.src) && !onBackup()) {
+    r2DownUntil = Date.now() + FAILOVER_MINUTES * 60 * 1000;
+    clearTimeout(advanceTimer);
+    index = index - 1;                 // next() re-plays this item
+    advanceTimer = setTimeout(next, 500);
+    return;
+  }
+  skipBroken();
+}
 
 function fingerprint(items) {
   return items.map(function (i) {
@@ -180,14 +222,21 @@ function fetchManifest() {
   return fetch(url, { cache: "no-store" })
     .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
     .then(function (data) {
-      return forThisScreen((data && data.items) ? data.items : []);
+      return {
+        items: forThisScreen((data && data.items) ? data.items : []),
+        backup: (data && typeof data.backup === "string" && data.backup) ? data.backup : null,
+        useBackup: !!(data && data.useBackup === true)
+      };
     });
 }
 
-function applyPlaylist(items) {
-  var key = fingerprint(items);
+function applyPlaylist(manifest) {
+  var items = manifest.items;
+  backupBase = manifest.backup;
+  var key = fingerprint(items) + "##" + (manifest.useBackup ? "B" : "P") + "|" + (backupBase || "");
   if (key === playlistKey) return;
   playlistKey = key;
+  forceBackup = manifest.useBackup;
   playlist = items;
   precacheItems(items);
   index = -1;
@@ -204,7 +253,7 @@ function applyPlaylist(items) {
 // skips anything it already holds.
 function precacheItems(items) {
   if (!navigator.serviceWorker) return;
-  var urls = items.map(function (i) { return i.src; });
+  var urls = items.map(srcFor);
   if (urls.length === 0) return;
   function send() {
     if (navigator.serviceWorker.controller) {
@@ -263,8 +312,8 @@ function next() {
       var secs = (typeof item.duration === "number" && item.duration > 0) ? item.duration : IMAGE_SECONDS;
       if (!holdForever) advanceTimer = setTimeout(next, secs * 1000);
     };
-    img.onerror = skipBroken;
-    img.src = item.src;
+    img.onerror = function () { mediaFailed(item); };
+    img.src = srcFor(item);
 
   } else if (item.type === "video") {
     var soleItem = (playlist.length === 1) && !(typeof item.duration === "number" && item.duration > 0);
@@ -280,7 +329,7 @@ function next() {
         lv.playsInline = true;
         lv.preload = "auto";
         lv.loop = true;
-        lv.onerror = skipBroken;
+        lv.onerror = function () { mediaFailed(item); };
         lv.oncanplay = function () {
           lv.oncanplay = null;
           incoming.appendChild(lv);
@@ -289,7 +338,7 @@ function next() {
           if (p && p.catch) p.catch(function () {});
         };
         currentVideos = [lv];
-        lv.src = item.src;
+        lv.src = srcFor(item);
         return;
       }
       // Seamless loop, safely: two copies of the video stacked in one
@@ -299,13 +348,14 @@ function next() {
       // we flip z-order and reset A. If B ever fails to start within
       // 1.5s, A falls back to native loop so the screen can never
       // freeze on a handoff.
+      var loopSrc = srcFor(item);
       var vids = [null, null].map(function () {
         var v = document.createElement("video");
         v.muted = true;
         v.playsInline = true;
         v.preload = "auto";
         v.className = "stacked";
-        v.src = item.src;
+        v.src = loopSrc;
         return v;
       });
       currentVideos = vids;
@@ -361,7 +411,7 @@ function next() {
         }, 1500);
       }
 
-      vids[0].onerror = skipBroken;
+      vids[0].onerror = function () { mediaFailed(item); };
       vids[0].oncanplay = function () {
         vids[0].oncanplay = null;
         incoming.appendChild(vids[0]);
@@ -384,7 +434,7 @@ function next() {
     vid.playsInline = true;
     vid.preload = "auto";
     vid.onended = next;
-    vid.onerror = skipBroken;
+    vid.onerror = function () { mediaFailed(item); };
     vid.oncanplay = function () {
       vid.oncanplay = null;
       incoming.appendChild(vid);
@@ -396,7 +446,7 @@ function next() {
       }
     };
     currentVideos = [vid];
-    vid.src = item.src;
+    vid.src = srcFor(item);
 
   } else { // html
     var frame = document.createElement("iframe");
@@ -410,13 +460,38 @@ function next() {
       swap(incoming, outgoing);
       if (!holdForever) advanceTimer = setTimeout(next, secs * 1000);
     }
-    frame.onload = settle;
+    // Ignore the about:blank load that fires before a src is set.
+    frame.onload = function () { if (frame.getAttribute("src")) settle(); };
     // If the page never fires load (blocked embed, dead URL), fade it in
     // anyway after 8s — a blocked iframe just shows the void background,
     // and the normal duration timer still advances past it.
     setTimeout(settle, 8000);
-    frame.src = item.src;
     incoming.appendChild(frame);
+    var thisIndex = index;
+    // An iframe can't report a failed load, so for R2 pages with a backup
+    // copy, check R2 is reachable first. A no-cors HEAD only fails on a
+    // network-level outage; for anything subtler, use "useBackup".
+    if (backupFor(item.src) && !onBackup() && window.fetch) {
+      var done = false;
+      var load = function (src) {
+        if (done || index !== thisIndex) return;
+        done = true;
+        frame.src = src;
+      };
+      var probeTimer = setTimeout(function () {
+        r2DownUntil = Date.now() + FAILOVER_MINUTES * 60 * 1000;
+        load(backupFor(item.src));
+      }, 6000);
+      fetch(item.src, { method: "HEAD", mode: "no-cors", cache: "no-store" })
+        .then(function () { clearTimeout(probeTimer); load(item.src); })
+        .catch(function () {
+          clearTimeout(probeTimer);
+          r2DownUntil = Date.now() + FAILOVER_MINUTES * 60 * 1000;
+          load(backupFor(item.src));
+        });
+    } else {
+      frame.src = srcFor(item);
+    }
   }
 }
 

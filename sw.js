@@ -28,6 +28,14 @@ const SHELL_ASSETS = ['/', '/index.html'];
 // The R2 public bucket. Media on this origin may be cached locally.
 const R2_ORIGIN = 'https://pub-48fbe1aeec8c4eb8bbc14b2744fe6725.r2.dev';
 
+// Backup copies live in a Vercel Blob store (see api/mirror.js) and are
+// only used when R2 fails. Cache those too, so a screen that fell over to
+// the backup keeps playing offline.
+function isMediaOrigin(url) {
+  return url.origin === R2_ORIGIN ||
+    url.hostname.endsWith('.public.blob.vercel-storage.com');
+}
+
 // Stable key for the playlist, stripped of the player's ?t= cache-buster
 const PLAYLIST_KEY = new URL('/playlist.json', self.location.origin).href;
 
@@ -60,7 +68,7 @@ self.addEventListener('fetch', (event) => {
   //     the way and let the browser fetch it straight from R2. Never
   //     intercept a miss — an uncached file must reach R2 directly, and
   //     cross-origin HTML (iframe pieces) is always left alone.
-  if (url.origin === R2_ORIGIN) {
+  if (isMediaOrigin(url)) {
     if (isMedia(url.pathname)) event.respondWith(mediaResponse(event.request));
     return;
   }

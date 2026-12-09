@@ -72,6 +72,28 @@ each push to force fresh.
   biscolevels.mp4 in the UP3 folder. If you only uploaded one, point UP3 at
   the UP1 path and combine the screens array.
 
+## Backup host (if Cloudflare R2 goes down)
+
+All media lives on Cloudflare R2. A copy of every R2 file in `playlist.json`
+is kept in the Vercel Blob store **signage-backup**, under the same path.
+
+- `api/mirror.js` does the copying. Vercel Cron runs it daily at 09:17 UTC
+  (4:17am New York). Unchanged files are skipped, so a normal run is free.
+  Run it by hand after uploading new media:
+  `https://signage-chi-five.vercel.app/api/mirror?key=<CRON_SECRET>`
+  (the secret is in the Vercel project's environment variables).
+- **Automatic:** if an R2 image or video fails to load, that screen switches
+  to the backup for 15 minutes and replays the item. html pieces switch if
+  R2 can't be reached at all.
+- **Manual:** set `"useBackup": true` in `playlist.json` and push. Every
+  screen moves to the backup within 5 minutes. Set it back to `false` once
+  R2 is fine — R2 traffic is free, backup traffic counts against Vercel.
+- Only files named in the playlist are copied. If an html piece loads its
+  own extra files from R2, add their paths to `EXTRA_PATHS` in
+  `api/mirror.js`.
+- Hobby plan limits: 1 GB stored, 10 GB served per month. Going over pauses
+  Blob for the rest of the month rather than charging.
+
 ## Testing offline
 
 Load a screen, let it settle, pull the ethernet, let it run a full loop.
