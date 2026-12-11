@@ -1,10 +1,54 @@
 {
   "redirects": [
-    { "source": "/d", "destination": "/techtonic/techtonic-exhibiting.html?debug", "permanent": false },
-    { "source": "/t", "destination": "/techtonic/techtonic-exhibiting.html", "permanent": false }
+    {
+      "source": "/d",
+      "destination": "/techtonic/techtonic-exhibiting.html?debug",
+      "permanent": false
+    },
+    {
+      "source": "/t",
+      "destination": "/techtonic/techtonic-exhibiting.html",
+      "permanent": false
+    },
+    {
+      "source": "/15",
+      "destination": "/techtonic/techtonic-exhibiting.html?fps=15&debug",
+      "permanent": false
+    },
+    {
+      "source": "/15b",
+      "destination": "/techtonic/techtonic-exhibiting.html?fps=15&noBloom&debug",
+      "permanent": false
+    },
+    {
+      "source": "/10b",
+      "destination": "/techtonic/techtonic-exhibiting.html?fps=10&noBloom&debug",
+      "permanent": false
+    },
+    {
+      "source": "/s",
+      "destination": "/techtonic/techtonic-exhibiting.html?fps=10&noBloom&start=300&debug",
+      "permanent": false
+    }
   ],
   "headers": [
-    { "source": "/techtonic/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
-    { "source": "/playlist.json", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+    {
+      "source": "/techtonic/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    },
+    {
+      "source": "/playlist.json",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache"
+        }
+      ]
+    }
   ]
 }
