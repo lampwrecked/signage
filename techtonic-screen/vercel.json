@@ -1,0 +1,6 @@
+{
+  "headers": [
+    { "source": "/techtonic/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    { "source": "/playlist.json", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
+  ]
+}
