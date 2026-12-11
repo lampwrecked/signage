@@ -1,4 +1,8 @@
 {
+  "redirects": [
+    { "source": "/d", "destination": "/techtonic/techtonic-exhibiting.html?debug", "permanent": false },
+    { "source": "/t", "destination": "/techtonic/techtonic-exhibiting.html", "permanent": false }
+  ],
   "headers": [
     { "source": "/techtonic/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
     { "source": "/playlist.json", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }
