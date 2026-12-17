@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#000">
+<title>Remote</title>
+<!--
+  Phone / staff remote for the Threshold piece on the gallery signage.
+  Talks straight to the screen over WebRTC; PeerJS's public server only introduces them.
+
+    remote.html                    room TWOARROWS, visitor buttons only
+    remote.html?room=NAME          another screen's room (match the screen's ?room=)
+    remote.html?staff              adds autoplay / reset / reload-screen and the stats readout
+-->
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:#000;color:#bbb;font-family:ui-monospace,Menlo,Consolas,monospace;overflow:hidden;
+    -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+  body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 10px calc(10px + env(safe-area-inset-bottom))}
+  #top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 2px 10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+  #dot{width:9px;height:9px;border-radius:50%;background:#a33;flex:none;transition:background .3s}
+  #dot.ok{background:#3c6}
+  #link{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #state{color:#fff}
+  #bar{height:4px;background:#1a1a1a;margin:0 2px 10px}
+  #fill{height:100%;width:0;background:#ddd;transition:width .2s,background .3s}
+  #fill.hot{background:#e33}
+  #pads{flex:1;display:flex;flex-direction:column;gap:10px;min-height:0}
+  .pad{flex:1;border:1px solid #2a2a2a;background:#0d0d0d;color:#ddd;font:700 clamp(28px,9vw,56px) ui-monospace,Menlo,Consolas,monospace;
+    letter-spacing:.25em;text-indent:.25em;text-transform:uppercase;cursor:pointer;transition:background .08s,color .08s;touch-action:manipulation}
+  .pad.dn{background:#e8e6e1;color:#000}
+  .pad:disabled{opacity:.25}
+  body.down .pad{opacity:.3}
+  #staff{display:none;margin-top:10px;border-top:1px solid #222;padding-top:10px;font-size:12px}
+  body.staff #staff{display:block}
+  #staff .row{display:flex;gap:8px;margin-bottom:8px}
+  #staff button{flex:1;padding:12px 6px;background:#111;color:#ccc;border:1px solid #333;font:600 12px ui-monospace,monospace;letter-spacing:.12em;text-transform:uppercase}
+  #staff button.on{background:#ccc;color:#000}
+  #stats{color:#777;line-height:1.6;white-space:pre-wrap}
+</style>
+</head>
+<body>
+<div id="top"><span id="dot"></span><span id="link">connecting…</span><span id="state"></span></div>
+<div id="bar"><div id="fill"></div></div>
+<div id="pads">
+  <button class="pad" data-p="A" disabled>FAITH</button>
+  <button class="pad" data-p="B" disabled>MIND</button>
+</div>
+<div id="staff">
+  <div class="row"><button id="auto">autoplay</button><button id="reset">reset</button><button id="reload">reload screen</button></div>
+  <div id="stats"></div>
+</div>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(function(){
+  var qs=new URLSearchParams(location.search);
+  var ROOM=((qs.get('room')||'TWOARROWS').toUpperCase().replace(/[^A-Z0-9_-]/g,''))||'TWOARROWS';
+  var STAFF=qs.has('staff');
+  if(STAFF)document.body.classList.add('staff');
+  var $=function(id){return document.getElementById(id);};
+  var pads=[].slice.call(document.querySelectorAll('.pad'));
+  var now=function(){return performance.now();};
+  var peer=null,conn=null,ready=false,retryT=null,pingT=null,pingId=0,pings={},rtts=[],sent=0,autoOn=false,screenState='';
+  var DOWN={destruct:1,freeze:1,shutdown:1};
+
+  function setLink(t,ok){$('link').textContent=t;$('dot').className=ok?'ok':'';pads.forEach(function(b){b.disabled=!ok;});}
+  function setState(s,l){
+    if(s){screenState=s;$('state').textContent=s;document.body.classList.toggle('down',!!DOWN[s]);}
+    if(typeof l==='number'){var f=$('fill');f.style.width=Math.min(100,l)+'%';f.className=l>=63?'hot':'';}
+  }
+  function stats(){
+    if(!STAFF)return;
+    var r=rtts.slice().sort(function(a,b){return a-b;}),med=r.length?r[r.length>>1]:null,p95=r.length?r[Math.min(r.length-1,Math.floor(r.length*.95))]:null;
+    $('stats').textContent='room '+ROOM+'  ·  sent '+sent+'\nping  last '+(rtts.length?Math.round(rtts[rtts.length-1]):'–')+' ms  ·  median '+(med==null?'–':Math.round(med))+'  ·  p95 '+(p95==null?'–':Math.round(p95));
+  }
+
+  function send(m){if(conn&&conn.open){try{conn.send(m);return true;}catch(e){}}return false;}
+
+  pads.forEach(function(b){
+    b.addEventListener('pointerdown',function(e){e.preventDefault();
+      if(b.disabled)return;
+      b.classList.add('dn');
+      if(send({t:'p',p:b.getAttribute('data-p')})){sent++;if(navigator.vibrate)navigator.vibrate(12);}
+      stats();
+    });
+    ['pointerup','pointerleave','pointercancel'].forEach(function(ev){b.addEventListener(ev,function(){b.classList.remove('dn');});});
+    b.addEventListener('contextmenu',function(e){e.preventDefault();});
+  });
+  $('auto').onclick=function(){send({t:'auto',on:!autoOn});};
+  $('reset').onclick=function(){if(confirm('Reset the piece on the screen?'))send({t:'reset'});};
+  $('reload').onclick=function(){if(confirm('Reload the page on the screen?'))send({t:'reload'});};
+
+  function onData(m){
+    if(!m)return;
+    if(m.t==='pong'&&pings[m.id]){rtts.push(now()-pings[m.id]);delete pings[m.id];if(rtts.length>60)rtts.shift();stats();return;}
+    if(m.t==='s'){
+      if(m.a)pads[0].textContent=m.a;
+      if(m.b)pads[1].textContent=m.b;
+      setState(m.s,m.l);
+      if(typeof m.auto==='boolean'){autoOn=m.auto;$('auto').className=autoOn?'on':'';$('auto').textContent=autoOn?'autoplay on':'autoplay off';}
+    }
+  }
+
+  function retry(why,ms){
+    gen++;ready=false;setLink(why,false);clearInterval(pingT);clearTimeout(retryT);
+    retryT=setTimeout(connect,ms||2500);
+  }
+
+  var gen=0;
+  function dial(){
+    var my=++gen;
+    var old=conn;conn=null;
+    if(old){try{old.removeAllListeners&&old.removeAllListeners();}catch(e){}try{old.close();}catch(e){}}
+    var c=peer.connect('threshold-'+ROOM,{reliable:false,serialization:'json'});
+    conn=c;
+    var opened=false,live=function(){return my===gen;};
+    /* a busy screen (loading images, mid-destruct) can take a while to answer: be patient */
+    var t=setTimeout(function(){if(live()&&!opened)retry('screen not answering… retrying',1500);},20000);
+    c.on('open',function(){if(!live())return;opened=true;clearTimeout(t);ready=true;setLink('live · '+ROOM,true);
+      clearInterval(pingT);pingT=setInterval(function(){var id=++pingId;pings[id]=now();send({t:'ping',id:id});
+        for(var k in pings)if(now()-pings[k]>5000)delete pings[k];},1000);});
+    c.on('data',function(m){if(live())onData(m);});
+    c.on('close',function(){if(live()&&opened)retry('screen disconnected… retrying',1000);});
+    c.on('error',function(){if(live())retry('link error… retrying',1500);});
+  }
+
+  function connect(){
+    if(typeof Peer==='undefined'){setLink('could not load PeerJS · check signal',false);setTimeout(function(){location.reload();},8000);return;}
+    if(peer&&!peer.destroyed&&!peer.disconnected){dial();return;}
+    try{if(peer)peer.destroy();}catch(e){}
+    setLink('connecting…',false);
+    peer=new Peer({debug:0,config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]}});
+    peer.on('open',dial);
+    peer.on('disconnected',function(){try{peer.reconnect();}catch(e){}});
+    peer.on('error',function(e){
+      if(e.type==='peer-unavailable')retry('screen is offline · retrying',3000);
+      else retry(e.type+' · retrying',3000);
+    });
+  }
+
+  /* phones sleep and drop the link; reconnect as soon as the page is visible again */
+  document.addEventListener('visibilitychange',function(){if(!document.hidden&&!(conn&&conn.open))connect();});
+  stats();connect();
+})();
+</script>
+</body>
+</html>
